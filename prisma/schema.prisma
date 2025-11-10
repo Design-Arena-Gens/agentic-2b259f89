@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum LeadStatus {
+  PENDING
+  CONTACTED
+  RESPONDED
+  UNSUBSCRIBED
+  BOUNCED
+}
+
+enum TaskStatus {
+  PENDING
+  SCHEDULED
+  SENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum EmailStatus {
+  CREATED
+  SENT
+  FAILED
+  OPENED
+  REPLIED
+  UNSUBSCRIBED
+}
+
+model GmailAccount {
+  id                    String        @id @default(cuid())
+  email                 String        @unique
+  label                 String?
+  refreshToken          String
+  accessToken           String?
+  accessTokenExpiresAt  DateTime?
+  scope                 String?
+  tokenType             String?
+  dailySendLimit        Int           @default(500)
+  dailySendTarget       Int           @default(200)
+  sendDelayMinSeconds   Int           @default(30)
+  sendDelayMaxSeconds   Int           @default(120)
+  enabled               Boolean       @default(true)
+  lastSyncedAt          DateTime?
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  tasks                 OutreachTask[]
+  logs                  EmailLog[]
+}
+
+model Campaign {
+  id                   String          @id @default(cuid())
+  name                 String
+  description          String?
+  timezone             String          @default("UTC")
+  dailySendGoal        Int             @default(200)
+  personalizePrompt    String?
+  followUpStrategy     String?
+  sendWindowStartHour  Int             @default(9)
+  sendWindowEndHour    Int             @default(17)
+  maxFollowUps         Int             @default(2)
+  followUpDelayDays    Int             @default(3)
+  createdAt            DateTime        @default(now())
+  updatedAt            DateTime        @updatedAt
+  leads                Lead[]
+  tasks                OutreachTask[]
+  logs                 EmailLog[]
+}
+
+model Lead {
+  id           String          @id @default(cuid())
+  email        String
+  name         String?
+  company      String?
+  niche        String?
+  website      String?
+  tags         Json?
+  status       LeadStatus      @default(PENDING)
+  lastContact  DateTime?
+  notes        String?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  campaignId   String?
+  campaign     Campaign?       @relation(fields: [campaignId], references: [id])
+  tasks        OutreachTask[]
+  logs         EmailLog[]
+
+  @@unique([email, campaignId])
+}
+
+model OutreachTask {
+  id              String       @id @default(cuid())
+  leadId          String
+  campaignId      String
+  gmailAccountId  String?
+  stage           Int           @default(1)
+  status          TaskStatus    @default(PENDING)
+  scheduledAt     DateTime?
+  sentAt          DateTime?
+  subject         String?
+  body            String?
+  error           String?
+  metadata        Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  lead            Lead          @relation(fields: [leadId], references: [id])
+  campaign        Campaign      @relation(fields: [campaignId], references: [id])
+  gmailAccount    GmailAccount? @relation(fields: [gmailAccountId], references: [id])
+  logs            EmailLog[]
+
+  @@index([status, scheduledAt])
+  @@index([gmailAccountId])
+}
+
+model EmailLog {
+  id             String       @id @default(cuid())
+  taskId         String
+  leadId         String
+  campaignId     String
+  gmailAccountId String?
+  status         EmailStatus
+  subject        String?
+  body           String?
+  error          String?
+  messageId      String?
+  threadId       String?
+  createdAt      DateTime      @default(now())
+
+  task           OutreachTask  @relation(fields: [taskId], references: [id])
+  lead           Lead          @relation(fields: [leadId], references: [id])
+  campaign       Campaign      @relation(fields: [campaignId], references: [id])
+  gmailAccount   GmailAccount? @relation(fields: [gmailAccountId], references: [id])
+
+  @@index([leadId])
+  @@index([campaignId])
+  @@index([gmailAccountId])
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
